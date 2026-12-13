@@ -1,60 +1,138 @@
 
-        // Page navigation with simple, clean transitions
-        let currentPage = 'home';
-        
-        function showPage(pageId) {
-            // Prevent clicking the same page
-            if (currentPage === pageId) {
-                return;
-            }
-            
-            const currentPageElement = document.getElementById(currentPage);
-            const nextPageElement = document.getElementById(pageId);
-            
-            // Ensure target page exists
-            if (!nextPageElement) {
-                return;
-            }
-            
-            // Hide current page immediately
-            if (currentPageElement) {
-                currentPageElement.style.display = 'none';
-                currentPageElement.classList.remove('active');
-            }
-            
-            // Show new page immediately
-            nextPageElement.style.display = 'block';
-            nextPageElement.classList.add('active');
-            
-            // Handle Global Back Button
-            let backBtn = document.getElementById('global-back-btn');
-            if (!backBtn) {
-                backBtn = document.createElement('button');
-                backBtn.id = 'global-back-btn';
-                backBtn.className = 'fixed top-24 left-4 md:left-8 z-40 btn-secondary py-2 px-4 text-sm flex items-center shadow-lg bg-[#240046]/80 backdrop-blur-md border border-white/20 hover:border-accent-yellow text-white transition-all';
-                backBtn.innerHTML = '← Back to Home';
-                backBtn.onclick = () => showPage('home');
-                document.body.appendChild(backBtn);
-            }
-            
-            if (pageId === 'home') {
-                backBtn.style.display = 'none';
-            } else {
-                backBtn.style.display = 'flex';
-            }
-            
-            // Update current page
-            currentPage = pageId;
-            
-            // Close mobile menu if open
-            const mobileMenu = document.getElementById('mobileMenu');
-            if (mobileMenu) {
-                mobileMenu.classList.add('hidden');
-            }
-            
-            // Scroll to top
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+        // Conversion tracking. Events go to window.dataLayer, the format Google Tag
+        // Manager / GA4 read. Nothing is sent anywhere until an analytics snippet is
+        // added to index.html. Events: page_view, cta_click, form_open, form_start,
+        // form_submit_success, form_submit_error.
+        window.dataLayer = window.dataLayer || [];
+        function trackEvent(name, params = {}) {
+            window.dataLayer.push({ event: name, page: currentPage, ...params });
         }
+
+        // Page navigation. Each page has its own URL hash (#join, #mentoring, ...),
+        // so the Back button, bookmarks and shared links all work. A hash can also
+        // point at a section inside a page (#about-section), which opens that page
+        // and scrolls to the section.
+        let currentPage = 'home';
+
+        function renderPage(pageId, options = {}) {
+            const nextPageElement = document.getElementById(pageId);
+            if (!nextPageElement || !nextPageElement.classList.contains('page')) {
+                return false;
+            }
+
+            const changed = currentPage !== pageId;
+            if (changed) {
+                const currentPageElement = document.getElementById(currentPage);
+                if (currentPageElement) {
+                    currentPageElement.style.display = 'none';
+                    currentPageElement.classList.remove('active');
+                }
+                nextPageElement.style.display = 'block';
+                nextPageElement.classList.add('active');
+                currentPage = pageId;
+                trackEvent('page_view', { page_path: location.pathname + location.hash });
+            }
+
+            // Close menus if open
+            setMobileMenuOpen(false);
+            setProgramsMenuOpen(false);
+
+            if (changed && options.moveFocus !== false) {
+                // Tell screen readers the page changed by moving focus to its heading
+                const heading = nextPageElement.querySelector('h1');
+                if (heading) {
+                    heading.setAttribute('tabindex', '-1');
+                    heading.focus({ preventScroll: true });
+                }
+            }
+            return true;
+        }
+
+        // Short links that open a form directly, e.g. /#apply-mentee
+        const FORM_LINKS = {
+            'apply-mentee': 'menteeApplication',
+            'apply-associate': 'associateApplication',
+            'apply-mentor': 'mentorApplication',
+            'partner-form': 'partnershipForm'
+        };
+        const FORM_OPENERS = {
+            menteeApplication: () => showMenteeApplication(),
+            associateApplication: () => showAssociateApplication(),
+            mentorApplication: () => showMentorApplication(),
+            partnershipForm: () => showPartnershipForm()
+        };
+
+        function syncPageWithUrl(options = {}) {
+            const hash = decodeURIComponent(location.hash.slice(1)) || 'home';
+            const target = FORM_LINKS[hash] || hash;
+
+            if (renderPage(target, options)) {
+                window.scrollTo({ top: 0, behavior: options.instant ? 'auto' : 'smooth' });
+                return;
+            }
+
+            // A section inside a page: open its page, then scroll to it
+            const section = document.getElementById(target);
+            const page = section && section.closest('.page');
+            if (page) {
+                renderPage(page.id, { ...options, moveFocus: false });
+                if (FORM_OPENERS[target]) {
+                    FORM_OPENERS[target]();
+                    trackEvent('form_open', { form: target, source: 'link' });
+                    // Put keyboard/screen-reader users at the first field
+                    const firstField = section.querySelector('input:not([type=hidden]), select, textarea');
+                    if (firstField) firstField.focus({ preventScroll: true });
+                } else {
+                    // "View Syllabus" links: open that stream's weekly syllabus
+                    const syllabus = section.closest('.card')?.querySelector('details.syllabus');
+                    if (syllabus) syllabus.open = true;
+                    section.scrollIntoView({ behavior: options.instant ? 'auto' : 'smooth' });
+                }
+                return;
+            }
+
+            renderPage('home', options);
+        }
+
+        // Kept for code that switches pages from JavaScript
+        function showPage(pageId) {
+            if (location.hash === '#' + pageId) {
+                syncPageWithUrl();
+            } else {
+                location.hash = pageId;
+            }
+        }
+
+        window.addEventListener('hashchange', () => syncPageWithUrl());
+
+        // Track clicks on call-to-action buttons and links
+        document.addEventListener('click', (e) => {
+            const cta = e.target.closest('.btn-accent, .btn-primary, .btn-secondary');
+            if (!cta || cta.disabled) return;
+            trackEvent('cta_click', {
+                label: cta.textContent.replace(/\s+/g, ' ').trim(),
+                destination: cta.getAttribute('href') || cta.getAttribute('onclick') || 'submit'
+            });
+        });
+
+        // Track the first time someone types into each form
+        document.addEventListener('input', (e) => {
+            const form = e.target.closest('form');
+            if (!form || form.dataset.started) return;
+            form.dataset.started = 'true';
+            const container = form.closest('[id]');
+            trackEvent('form_start', { form: form.id || (container && container.id) || 'unknown' });
+        });
+
+        // A link to the hash we're already on doesn't fire hashchange: re-sync so
+        // it still closes the menus and scrolls to its target.
+        document.addEventListener('click', (e) => {
+            const link = e.target.closest('a[href^="#"]');
+            if (link && link.getAttribute('href') !== '#' && link.hash === location.hash) {
+                e.preventDefault();
+                syncPageWithUrl();
+            }
+        });
 
         // Smooth scroll to section
         function scrollToSection(sectionId) {
@@ -65,10 +143,61 @@
         }
 
         // Mobile menu toggle
+        function setMobileMenuOpen(open) {
+            const menu = document.getElementById('mobileMenu');
+            const button = document.getElementById('mobileMenuButton');
+            if (!menu) return;
+            menu.classList.toggle('hidden', !open);
+            if (button) {
+                button.setAttribute('aria-expanded', String(open));
+                button.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+            }
+        }
+
         function toggleMobileMenu() {
             const menu = document.getElementById('mobileMenu');
-            menu.classList.toggle('hidden');
+            setMobileMenuOpen(menu.classList.contains('hidden'));
         }
+
+        // Programs dropdown (desktop): opens on hover, click, Enter or Space
+        function setProgramsMenuOpen(open) {
+            const menu = document.getElementById('programsMenu');
+            const button = document.getElementById('programsMenuButton');
+            if (!menu || !button) return;
+            menu.classList.toggle('opacity-0', !open);
+            menu.classList.toggle('invisible', !open);
+            button.setAttribute('aria-expanded', String(open));
+        }
+
+        function toggleProgramsMenu() {
+            const button = document.getElementById('programsMenuButton');
+            setProgramsMenuOpen(button.getAttribute('aria-expanded') !== 'true');
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const button = document.getElementById('programsMenuButton');
+            const menu = document.getElementById('programsMenu');
+            if (!button || !menu) return;
+            const wrapper = button.parentElement;
+
+            // Close when focus leaves the dropdown
+            wrapper.addEventListener('focusout', (e) => {
+                if (!wrapper.contains(e.relatedTarget)) setProgramsMenuOpen(false);
+            });
+
+            // Escape closes and returns focus to the button
+            wrapper.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && button.getAttribute('aria-expanded') === 'true') {
+                    setProgramsMenuOpen(false);
+                    button.focus();
+                }
+            });
+
+            // Click anywhere else closes it
+            document.addEventListener('click', (e) => {
+                if (!wrapper.contains(e.target)) setProgramsMenuOpen(false);
+            });
+        });
 
         // Show application forms
         function showMenteeApplication() {
@@ -92,30 +221,74 @@
             if(document.getElementById('mentorApplication')) document.getElementById('mentorApplication').scrollIntoView({ behavior: 'smooth' });
         }
 
-        function showPartnershipForm() {
+        // Contact form: point people to the dedicated form for partnerships and applications
+        const CONTACT_SUBJECT_HINTS = {
+            partnership: 'Tip: the <a href="#partner-form" class="text-accent-yellow underline">partnership form</a> asks for the details we need to reply.',
+            joining: 'To apply, use the forms on the <a href="#join" class="text-accent-yellow underline">Join page</a>. Use this form for questions.'
+        };
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const subject = document.getElementById('contactSubject');
+            const hint = document.getElementById('contactSubjectHint');
+            if (!subject || !hint) return;
+            const update = () => {
+                const text = CONTACT_SUBJECT_HINTS[subject.value];
+                hint.innerHTML = text || '';
+                hint.hidden = !text;
+            };
+            subject.addEventListener('change', update);
+            subject.form?.addEventListener('reset', () => setTimeout(update));
+        });
+
+        // type: optional partnership type to preselect (value of an option in #partnershipType)
+        function showPartnershipForm(type) {
+            const typeField = document.getElementById('partnershipType');
+            if (type && typeField && [...typeField.options].some(o => o.value === type)) {
+                typeField.value = type;
+            }
             document.getElementById('partnershipForm').classList.remove('hidden');
             document.getElementById('partnershipForm').scrollIntoView({ behavior: 'smooth' });
         }
 
         // RiseTalk registration functions
-        const riseTalkEvents = {
-            'intro-it-consulting': {
-                title: 'Introduction to IT Consulting',
-                speaker: 'John Doe - Senior Consultant at Tech Company',
-                date: 'January 15, 2024',
-                time: '19:00 - 20:30 WIB',
-                description: 'Learn the fundamentals of IT consulting and career pathways in the industry.'
-            },
-            'digital-transformation': {
-                title: 'Digital Transformation Strategies',
-                speaker: 'Jane Smith - CTO at StartupXYZ',
-                date: 'January 22, 2024',
-                time: '19:00 - 20:30 WIB',
-                description: 'Explore how companies are navigating digital transformation and the role of consultants.'
-            }
-        };
+        // Upcoming RiseTalk sessions. Add one here, plus a card with a "Save My Seat"
+        // button inside #riseTalkUpcoming in index.html. Example:
+        //
+        // 'risetalk-4': {
+        //     title: 'RiseTalk #4: Session title',
+        //     speaker: 'Name - Role at Company',
+        //     date: '20 February 2027',
+        //     time: '09.00 - 12.00 WIB',
+        //     endsAt: '2027-02-20T12:00:00+07:00',
+        //     description: 'One or two sentences about the session.'
+        // }
+        const riseTalkEvents = {};
+
+        function isRiseTalkEventOver(eventId) {
+            const event = riseTalkEvents[eventId];
+            return !!(event && event.endsAt && new Date(event.endsAt) < new Date());
+        }
+
+        // Hide cards for sessions that have ended (or aren't in riseTalkEvents),
+        // and show the "no upcoming sessions" note when none are left.
+        function applyRiseTalkEventStatus() {
+            const upcoming = document.getElementById('riseTalkUpcoming');
+            const note = document.getElementById('riseTalkNoUpcoming');
+            if (!upcoming || !note) return;
+
+            upcoming.querySelectorAll('button[onclick*="showRiseTalkRegistration("]').forEach(button => {
+                const match = button.getAttribute('onclick').match(/showRiseTalkRegistration\('([\w-]+)'\)/);
+                const card = button.closest('.card');
+                if (card && (!match || !riseTalkEvents[match[1]] || isRiseTalkEventOver(match[1]))) card.hidden = true;
+            });
+
+            const hasOpen = [...upcoming.querySelectorAll('.card')].some(card => !card.hidden);
+            upcoming.hidden = !hasOpen;
+            note.hidden = hasOpen;
+        }
 
         function showRiseTalkRegistration(eventId) {
+            if (!riseTalkEvents[eventId] || isRiseTalkEventOver(eventId)) return;
             const event = riseTalkEvents[eventId];
             const eventDetails = document.getElementById('eventDetails');
             const eventIdField = document.getElementById('riseTalkEventId');
@@ -129,91 +302,19 @@
             `;
             
             eventIdField.value = eventId;
+            restoreForm(document.getElementById('riseTalkForm'));
+            trackEvent('form_open', { form: 'risetalk-registration', event: eventId });
             document.getElementById('riseTalkRegistration').classList.remove('hidden');
             document.getElementById('riseTalkRegistration').scrollIntoView({ behavior: 'smooth' });
         }
 
         function closeRiseTalkRegistration() {
             document.getElementById('riseTalkRegistration').classList.add('hidden');
+            restoreForm(document.getElementById('riseTalkForm'));
             document.getElementById('riseTalkForm').reset();
         }
 
         // Enhanced input functions
-        function clearInput(inputId) {
-            document.getElementById(inputId).value = '';
-            document.getElementById(inputId).focus();
-        }
-
-        function capitalizeInput(inputId) {
-            const input = document.getElementById(inputId);
-            const words = input.value.toLowerCase().split(' ');
-            const capitalizedWords = words.map(word => {
-                return word.charAt(0).toUpperCase() + word.slice(1);
-            });
-            input.value = capitalizedWords.join(' ');
-        }
-
-        function validateEmail(inputId) {
-            const input = document.getElementById(inputId);
-            const email = input.value;
-            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-            
-            if (emailRegex.test(email)) {
-                input.style.borderColor = '#10b981';
-                input.style.boxShadow = '0 0 0 3px rgba(16, 185, 129, 0.1)';
-                setTimeout(() => {
-                    input.style.borderColor = '';
-                    input.style.boxShadow = '';
-                }, 2000);
-            } else {
-                input.style.borderColor = '#ef4444';
-                input.style.boxShadow = '0 0 0 3px rgba(239, 68, 68, 0.1)';
-                setTimeout(() => {
-                    input.style.borderColor = '';
-                    input.style.boxShadow = '';
-                }, 2000);
-            }
-        }
-
-        function formatPhone(inputId) {
-            const input = document.getElementById(inputId);
-            let phone = input.value.replace(/\D/g, '');
-            
-            if (phone.length > 0) {
-                if (phone.length <= 3) {
-                    phone = phone;
-                } else if (phone.length <= 7) {
-                    phone = phone.slice(0, 3) + '-' + phone.slice(3);
-                } else {
-                    phone = phone.slice(0, 3) + '-' + phone.slice(3, 7) + '-' + phone.slice(7, 11);
-                }
-            }
-            
-            input.value = phone;
-        }
-
-        function clearTextarea(textareaId) {
-            document.getElementById(textareaId).value = '';
-            document.getElementById(textareaId).focus();
-            updateCharCount(textareaId);
-        }
-
-        function capitalizeTextarea(textareaId) {
-            const textarea = document.getElementById(textareaId);
-            const sentences = textarea.value.split('. ');
-            const capitalizedSentences = sentences.map(sentence => {
-                if (sentence.trim() === '') return sentence;
-                return sentence.charAt(0).toUpperCase() + sentence.slice(1);
-            });
-            textarea.value = capitalizedSentences.join('. ');
-            updateCharCount(textareaId);
-        }
-
-        function alignTextarea(textareaId, alignment) {
-            const textarea = document.getElementById(textareaId);
-            textarea.style.textAlign = alignment;
-        }
-
         function updateCharCount(textareaId) {
             const textarea = document.getElementById(textareaId);
             const countElement = document.getElementById(textareaId + '-count');
@@ -244,9 +345,9 @@
                 submitButton.textContent = 'Submitting...';
                 submitButton.disabled = true;
                 
+                let endpoint = '';
+                let data = {};
                 try {
-                    let endpoint = '';
-                    let data = {};
                     
                     // Determine which form is being submitted
                     if (this.id === 'riseTalkForm') {
@@ -269,6 +370,7 @@
                             phone: document.getElementById('phone').value,
                             university: document.getElementById('university').value,
                             major: document.getElementById('major').value,
+                            mentoringTrack: document.getElementById('mentoringTrack').value,
                             motivation: document.getElementById('motivation').value
                         };
                     } else if (this.closest('#associateApplication')) {
@@ -291,6 +393,16 @@
                             partnershipType: document.getElementById('partnershipType').value,
                             proposal: document.getElementById('partnershipProposal').value
                         };
+                    } else if (this.closest('#mentorApplication')) {
+                        endpoint = '/api/mentor-application';
+                        data = {
+                            fullName: document.getElementById('mentorName').value,
+                            email: document.getElementById('mentorEmail').value,
+                            linkedinUrl: document.getElementById('mentorLinkedin').value,
+                            currentRole: document.getElementById('mentorRole').value,
+                            company: document.getElementById('mentorCompany').value,
+                            preferredEngagement: document.getElementById('mentorEngagement').value
+                        };
                     } else if (this.closest('#contact') && this.querySelector('#contactSubject')) {
                         endpoint = '/api/contact-message';
                         data = {
@@ -302,34 +414,45 @@
                         };
                     }
                     
-                    if (endpoint) {
-                        // For demo purposes, we'll simulate API call
-                        // In production, this would be: const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
-                        
-                        // Simulate API call delay
-                        await new Promise(resolve => setTimeout(resolve, 1500));
-                        
-                        // Show success message
-                        showNotification('success', 'Thank you for your submission! We will get back to you soon.');
-                        
-                        // Reset form
+                    if (!endpoint) {
+                        throw new Error('No endpoint is set up for this form.');
+                    }
+
+                    {
+                        const response = await fetch(endpoint, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(data)
+                        });
+                        const result = await response.json().catch(() => ({}));
+                        if (!response.ok || !result.ok) {
+                            const error = new Error(result.error || `Request failed (${response.status})`);
+                            error.status = response.status;
+                            throw error;
+                        }
+
+                        const formKey = endpoint.split('/').pop();
+                        trackEvent('form_submit_success', { form: formKey });
+
+                        // Replace the form with a thank-you panel the person can't miss
+                        showFormSuccess(this, formKey, data);
+
+                        // Reset form (ready if they choose to send another)
                         this.reset();
-                        
+
                         // Reset character counts
                         this.querySelectorAll('[id$="-count"]').forEach(countElement => {
                             countElement.textContent = '0';
                             countElement.style.color = '#9ca3af';
                         });
-                        
-                        // Close RiseTalk registration if open
-                        if (this.id === 'riseTalkForm') {
-                            closeRiseTalkRegistration();
-                        }
                     }
                     
                 } catch (error) {
                     console.error('Form submission error:', error);
-                    showNotification('error', 'An error occurred. Please try again later.');
+                    trackEvent('form_submit_error', { form: (endpoint || '').split('/').pop() || 'unknown' });
+                    showNotification('error', error.status === 429
+                        ? 'You\'ve sent several forms in a short time. Please wait about 15 minutes and try again — your answers are still here.'
+                        : 'We couldn\'t send your submission. Your answers are still here — please try again, or email riseit.consulting@gmail.com.');
                 } finally {
                     // Reset button state
                     submitButton.textContent = originalText;
@@ -337,6 +460,82 @@
                 }
             });
         });
+
+        // Thank-you panel shown in place of a submitted form
+        const FORM_SUCCESS_COPY = {
+            'mentee-application': 'your mentee application',
+            'associate-application': 'your associate application',
+            'mentor-application': 'your mentor request',
+            'partnership-inquiry': 'your partnership inquiry',
+            'risetalk-registration': 'your RiseTalk registration',
+            'contact-message': 'your message'
+        };
+
+        function escapeHtml(value) {
+            return String(value).replace(/[&<>"']/g, ch => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            })[ch]);
+        }
+
+        function showFormSuccess(form, formKey, data) {
+            restoreForm(form);
+
+            const name = (data.firstName || data.fullName || data.contactPerson || '').trim().split(' ')[0];
+            const email = (data.email || '').trim();
+            const what = FORM_SUCCESS_COPY[formKey] || 'your submission';
+
+            const panel = document.createElement('div');
+            panel.className = 'form-success text-center py-6';
+            panel.setAttribute('role', 'status');
+            panel.setAttribute('tabindex', '-1');
+            panel.innerHTML = `
+                <div class="w-14 h-14 mx-auto mb-5 rounded-full bg-accent-yellow/15 flex items-center justify-center">
+                    <svg class="w-7 h-7 text-accent-yellow" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"></path>
+                    </svg>
+                </div>
+                <h4 class="text-2xl font-bold text-white mb-3">Thank you${name ? ', ' + escapeHtml(name) : ''}!</h4>
+                <p class="text-gray-300 text-lg mb-2">We've received ${what}.</p>${formKey === 'mentee-application'
+                    ? `
+                <p class="text-gray-300 mb-2">Next, we'll invite you to an interview. Results are announced within 2 weeks of your interview.</p>`
+                    : formKey === 'risetalk-registration'
+                    ? `
+                <p class="text-gray-300 mb-2">We'll email you the session details before the event.</p>`
+                    : formKey === 'partnership-inquiry'
+                    ? `
+                <p class="text-gray-300 mb-2">We reply to partnership inquiries within 1 week.</p>`
+                    : formKey === 'contact-message'
+                    ? `
+                <p class="text-gray-300 mb-2">We reply within 1 week.</p>`
+                    : ''}
+                <p class="text-gray-400 mb-8">${email
+                    ? `We'll reply to <span class="text-white">${escapeHtml(email)}</span> — keep an eye on your inbox and spam folder.`
+                    : 'We\'ll get back to you soon.'}</p>
+                <div class="flex flex-col sm:flex-row gap-3 justify-center">
+                    <a href="#home" class="btn-accent text-base text-center w-full sm:w-auto !px-6">Back to home</a>
+                    <a href="https://www.instagram.com/riseit.consulting/" target="_blank" rel="noopener"
+                        class="btn-secondary text-base text-center w-full sm:w-auto !px-6">Follow us on Instagram</a>
+                </div>
+                <button type="button" class="mt-6 text-sm text-gray-400 underline hover:text-white">Send another response</button>
+            `;
+            panel.querySelector('button').addEventListener('click', () => {
+                restoreForm(form);
+                const firstField = form.querySelector('input:not([type=hidden]), select, textarea');
+                if (firstField) firstField.focus();
+            });
+
+            form.hidden = true;
+            form.after(panel);
+            panel.focus({ preventScroll: true });
+            panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        function restoreForm(form) {
+            const next = form.nextElementSibling;
+            if (next && next.classList.contains('form-success')) next.remove();
+            form.hidden = false;
+            delete form.dataset.started;
+        }
 
         // Notification system
         function showNotification(type, message) {
@@ -405,7 +604,14 @@
                 homePage.style.display = 'block';
                 homePage.classList.add('active');
             }
-            
+
+            applyRiseTalkEventStatus();
+
+            // Open the page the URL points at (e.g. a shared link to #join)
+            if (location.hash) {
+                syncPageWithUrl({ instant: true, moveFocus: false });
+            }
+
             // Observe all cards for animation
             document.querySelectorAll('.card').forEach(card => {
                 card.style.opacity = '0';

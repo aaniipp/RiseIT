@@ -1,0 +1,20 @@
+{
+  "name": "riseit-consulting",
+  "version": "1.0.0",
+  "description": "RiseIT Consulting Website",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "keywords": [
+    "riseit",
+    "consulting",
+    "landing-page"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "nodemailer": "^10.6.7"
+  }
+}
