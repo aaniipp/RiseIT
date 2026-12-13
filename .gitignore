@@ -1,0 +1,5 @@
+# Saved form submissions (personal data) - never commit
+data/
+
+.env
+node_modules/

@@ -23,9 +23,14 @@ RiseIT/
 ├── index.html           # Main entry point: Contains all HTML markup and structure
 ├── style.css            # Custom CSS styling and Tailwind integration via CDN
 ├── script.js            # Vanilla JavaScript for page transitions and form logic
-├── RiseIT Logo.jpg      # Main brand logo
+├── server.js            # Node server: serves the site and saves form submissions
+├── mailer.js            # Emails the team and the applicant for each submission
+├── .env.example         # Settings template (copy to .env)
+├── RiseIT_Full_Logo.png # Main brand logo
 └── README.md            # Project documentation (this file)
 ```
+
+Saved submissions go to `data/submissions/<form>.jsonl` (one JSON object per line). The `data/` folder holds personal data: it is never served by the server and is excluded from git.
 
 ## 🛠️ Getting Started
 
@@ -37,15 +42,27 @@ Since this project does not rely on Node.js build tools (like Vite or Webpack) i
    cd RiseIT
    ```
 
-2. **Run Locally:**
-   Simply double-click the `index.html` file to open it in your browser, or use a local development server like VS Code's "Live Server" extension for hot-reloading.
+2. **Install and run (Node.js 20.12 or newer):**
+   ```bash
+   npm install
+   npm start
+   ```
+   Then open your browser and navigate to **[http://localhost:3000](http://localhost:3000)**.
+
+   Opening `index.html` directly or with another static server shows the pages, but forms can't be submitted without `server.js`.
+
+3. **Turn on email (optional):** copy `.env.example` to `.env` and fill in the `EMAIL_*` settings. When the server starts it prints whether email is on. With email on, every submission:
+   - emails the team at `NOTIFY_EMAIL` with all the answers (hitting Reply answers the applicant), and
+   - sends the applicant a short "we've received it" confirmation (turn off with `SEND_CONFIRMATION_EMAILS=false`).
+
+   Submissions are always saved first; if an email fails, the error is logged and the submission is kept. Each visitor can submit up to 5 forms per 15 minutes (`SUBMISSION_RATE_LIMIT_*`).
 
 ## 📱 Page & Navigation Flow
 
 The site navigation has been modernized to support scalable programs:
 
 - **Home**: Impactful hero, Trust Bar, "The Sandbox Approach" (Value Prop), Specialty Tracks, and B2B/Mentor split CTA.
-- **About**: The core mission ("The Golden Circle" approach to consulting).
+- **About**: Strategic Consulting Storytelling Experience (Hero, Who We Are & Objective, Market Opportunity & Interactive Growth Trajectory, Vision, 4-Pillar Mission, and Closing Statement).
 - **Programs**:
   - **Mentoring Program**: 12-week intensive curriculum covering Advisory, Implementation, and Assurance tracks.
   - **RiseTalk Events**: Industry webinars and digital transformation masterclasses.

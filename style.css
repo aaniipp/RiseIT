@@ -161,7 +161,7 @@ body {
         }
         
         .section-padding {
-            padding: 7rem 2rem;
+            padding: 4.5rem 1rem;
         }
         
         @media (min-width: 768px) {
@@ -363,7 +363,7 @@ body {
             display: none;
         }
         
-        @media (max-width: 768px) {
+        @media (max-width: 1023px) {
             .desktop-menu {
                 display: none;
             }
@@ -543,3 +543,93 @@ body {
                 padding: 2.5rem 1.5rem;
             }
         }
+        /* One dropdown style for every form select: dark options, chevron inside the field */
+        select.enhanced-select {
+            -webkit-appearance: none;
+            appearance: none;
+            padding-right: 2.75rem;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='white'%3E%3Cpath d='M9.293 12.95l.707.707L15.657 8l-1.414-1.414L10 10.828 5.757 6.586 4.343 8z'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 1rem center;
+            background-size: 1rem;
+        }
+
+        select.enhanced-select option {
+            background-color: #240046;
+            color: #fff;
+        }
+
+        /* Respect the "reduce motion" system setting */
+        @media (prefers-reduced-motion: reduce) {
+            html {
+                scroll-behavior: auto !important;
+            }
+
+            *,
+            *::before,
+            *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+                scroll-behavior: auto !important;
+            }
+        }
+
+        /* Page headings receive focus on page change (for screen readers); no ring needed */
+        h1[tabindex="-1"]:focus {
+            outline: none;
+        }
+
+        .form-success:focus {
+            outline: none;
+        }
+
+        /* Decorative overlays must never catch clicks meant for the content under them */
+        .card::before,
+        .recruitment-card::before,
+        .highlight-section::before,
+        .hero-gradient::before,
+        .section-gradient::before,
+        .feature-icon::before,
+        .btn-primary::before,
+        .btn-secondary::before,
+        .btn-accent::before {
+            pointer-events: none;
+        }
+
+/* "View Syllabus" links land on one track: keep it clear of the fixed nav and highlight it */
+[id^="track-"] {
+    scroll-margin-top: 8rem;
+}
+
+.card:has([id^="track-"]:target) {
+    border-color: #EDF67D;
+    box-shadow: 0 0 0 1px #EDF67D, 0 0 30px rgba(237, 246, 125, 0.25);
+}
+
+/* Phones: less nested padding so card text gets a usable width */
+@media (max-width: 767px) {
+    .card {
+        padding: 1.5rem;
+    }
+}
+
+/* Weekly syllabus toggle on the Mentoring page */
+details.syllabus > summary {
+    list-style: none;
+    min-height: 44px;
+}
+
+details.syllabus > summary::-webkit-details-marker {
+    display: none;
+}
+
+details.syllabus[open] .syllabus-chevron {
+    transform: rotate(180deg);
+}
+
+details.syllabus > summary:focus-visible {
+    outline: 2px solid #EDF67D;
+    outline-offset: 2px;
+    border-radius: 0.75rem;
+}
